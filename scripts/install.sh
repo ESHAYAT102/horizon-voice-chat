@@ -185,13 +185,12 @@ if [ "$mode" = all ]; then
     (cd "$source_dir" && cargo build --locked --release --features client --bin horizon-voice-helper)
 fi
 
-mkdir -p "$game_home/horizon-mods"
-publish_file "$hmod" "$game_home/horizon-mods/horizon_voice.hmod" 644
-echo "Installed the mod in $game_home/horizon-mods/horizon_voice.hmod"
-
-# Enable on first install. Keep an explicit existing choice on reinstall.
+# Enable on first install only. Horizon removes the line when the player turns
+# a mod off, so an installed mod without one is a choice to keep. The switch is
+# written before the mod, so an interrupted first install still ends up enabled.
 mods_txt=$game_home/horizon-mods.txt
-if ! grep -q '^mod\.horizon_voice:' "$mods_txt" 2>/dev/null; then
+installed_mod=$game_home/horizon-mods/horizon_voice.hmod
+if [ ! -e "$installed_mod" ] && ! grep -q '^mod\.horizon_voice:' "$mods_txt" 2>/dev/null; then
     mods_temp=$(mktemp "$mods_txt.tmp.XXXXXX")
     if [ -f "$mods_txt" ]; then
         awk '{ print }' "$mods_txt" > "$mods_temp"
@@ -202,8 +201,15 @@ if ! grep -q '^mod\.horizon_voice:' "$mods_txt" 2>/dev/null; then
     echo "Enabled Horizon Voice Chat in $mods_txt"
 fi
 
+mkdir -p "$game_home/horizon-mods"
+publish_file "$hmod" "$installed_mod" 644
+echo "Installed the mod in $installed_mod"
+if ! grep -q '^mod\.horizon_voice:[[:space:]]*true[[:space:]]*$' "$mods_txt" 2>/dev/null; then
+    echo 'Horizon Voice Chat is still turned off. Turn it on in Options > Mods to use it.'
+fi
+
 if [ "$mode" = mod ]; then
-    echo 'The mod is installed. /voice and the HUD work now; audio needs the helper:'
+    echo 'With the mod turned on, /voice and the HUD work; audio needs the helper:'
     echo "  run the installer again with --horizon-version $supported_version and without --mod-only"
     exit 0
 fi

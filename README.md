@@ -53,7 +53,7 @@ What it does:
 
 1. Checks the requested Horizon version and verifies the mod package checksum when `sha256sum` is available.
 2. Builds `horizon-voice-helper` before changing your game's files.
-3. Copies `dist/horizon_voice.hmod` into `<game home>/horizon-mods/`, enables it on first install, and puts a helper wrapper in `~/.local/bin`. An existing ON/OFF choice and other mods' settings are preserved.
+3. Copies `dist/horizon_voice.hmod` into `<game home>/horizon-mods/`, enables it on first install, and puts a helper wrapper in `~/.local/bin`. Reinstalling over an existing copy keeps the mod on or off as you left it, and other mods' settings are preserved.
 4. Writes a private `~/.config/horizon-voice/helper.env` (mode 600).
 5. Installs and starts a systemd **user** service, `horizon-voice-helper.service`.
 
@@ -112,8 +112,8 @@ The relay refuses public and wildcard bind addresses on purpose. Do not expose i
 
 ### Automatic per-server channels (Linux)
 
-The helper can follow the server you join, without commands, a replacement client,
-or a pinned Horizon build. Your administrator supplies a private `channels.conf`:
+The helper can follow the server you join, without commands or a
+replacement client. Your administrator supplies a private `channels.conf`:
 
 ```text
 # name   game-IP:port          voice-relay-IP:port       room-key

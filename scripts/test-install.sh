@@ -50,6 +50,22 @@ test ! -e "$XDG_BIN_HOME/horizon-voice-helper"
 printf 'mod.example_mod:true\nmod.horizon_voice:false\n' > "$HORIZON_HOME/horizon-mods.txt"
 install_player --mod-only
 grep -qx 'mod.horizon_voice:false' "$HORIZON_HOME/horizon-mods.txt"
+
+# Horizon itself drops the line when the player turns a mod off.
+printf 'mod.example_mod:true\n' > "$HORIZON_HOME/horizon-mods.txt"
+install_player --mod-only > "$work/off.log"
+grep -q 'still turned off' "$work/off.log"
+grep -qx 'mod.example_mod:true' "$HORIZON_HOME/horizon-mods.txt"
+if grep -q '^mod\.horizon_voice:' "$HORIZON_HOME/horizon-mods.txt"; then
+    echo 'FAIL: reinstall turned the mod back on' >&2
+    exit 1
+fi
+
+# A fresh install after an uninstall is enabled again.
+sh "$source_dir/scripts/uninstall.sh"
+install_player --mod-only
+grep -qx 'mod.horizon_voice:true' "$HORIZON_HOME/horizon-mods.txt"
+printf 'mod.example_mod:true\nmod.horizon_voice:false\n' > "$HORIZON_HOME/horizon-mods.txt"
 if [ "${1:-}" = --mod-only ]; then
     sh "$source_dir/scripts/uninstall.sh"
     test ! -e "$HORIZON_HOME/horizon-mods/horizon_voice.hmod"
