@@ -9,7 +9,7 @@ Toggle-to-talk voice chat for [Horizon](https://github.com/ludovic111/horizon), 
 
 It is a clean-room Horizon implementation in the spirit of [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat) by Max Henkel, with no code from it. This is an **unofficial port for Horizon**, not a Fabric/NeoForge mod and not a Simple Voice Chat protocol implementation.
 
-Press **V** to turn the microphone on; press it again to mute. The microphone starts muted every time. Everyone in the same voice room hears everyone else, regardless of distance or dimension.
+Type `/voice` to toggle the microphone, or [configure a desktop shortcut](#use). The microphone starts muted every time. Everyone in the same voice room hears everyone else, regardless of distance or dimension.
 
 ## How it is put together
 
@@ -25,7 +25,9 @@ The mod and the helper never talk over a socket. They exchange two small `key=va
 
 ## Requirements
 
-**Every player:** Linux, Horizon **v0.2.58 or newer** with its mod runtime, a microphone and headphones, and Tailscale for the relay link. Rust is only needed when building from source; the installer does that for you.
+**Every player:** Linux, a launcher-managed Horizon **v0.2.58** installation, a microphone and headphones, and Tailscale for the relay link. Select v0.2.58 for the instance you plan to use. This is the stock release verified in [TESTING.md](TESTING.md); the installer builds the helper with Rust 1.90 or newer.
+
+This is a **legacy WebAssembly mod**. Current Horizon removed the executable `.hmod` runtime ([upstream #3351](https://github.com/horizon-rust/horizon/pull/3351)), so this installer does not support current clients. The [experimental engine patch](native/README.md) also targets a legacy release (v0.2.66).
 
 **The voice host:** any always-on Linux machine on the same tailnet. It does not need a GPU or Minecraft files.
 
@@ -36,7 +38,7 @@ Horizon's own microphone/network interfaces are not exposed to mods, so the help
 One line, on each player's desktop:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ESHAYAT102/horizon-voice-chat/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/ESHAYAT102/horizon-voice-chat/main/scripts/install.sh | sh -s -- --horizon-version v0.2.58
 ```
 
 From a clone:
@@ -44,26 +46,28 @@ From a clone:
 ```sh
 git clone https://github.com/ESHAYAT102/horizon-voice-chat.git
 cd horizon-voice-chat
-sh scripts/install.sh
+HORIZON_VOICE_SOURCE="$PWD" sh scripts/install.sh --horizon-version v0.2.58
 ```
 
 What it does:
 
-1. Copies `dist/horizon_voice.hmod` into `<game home>/horizon-mods/` (checksum verified).
-2. Adds `mod.horizon_voice:true` to `<game home>/horizon-mods.txt`, keeping every other mod's line.
-3. Builds `horizon-voice-helper` and puts a small wrapper in `~/.local/bin`.
+1. Checks the requested Horizon version and verifies the mod package checksum when `sha256sum` is available.
+2. Builds `horizon-voice-helper` before changing your game's files.
+3. Copies `dist/horizon_voice.hmod` into `<game home>/horizon-mods/`, enables it on first install, and puts a helper wrapper in `~/.local/bin`. Reinstalling over an existing copy keeps the mod on or off as you left it, and other mods' settings are preserved.
 4. Writes a private `~/.config/horizon-voice/helper.env` (mode 600).
 5. Installs and starts a systemd **user** service, `horizon-voice-helper.service`.
 
 Options:
 
 ```sh
-sh scripts/install.sh --mod-only    # only the .hmod: /voice and the HUD, no audio
-sh scripts/install.sh --no-service  # build and configure the helper, do not enable the service
+sh scripts/install.sh --horizon-version v0.2.58 --mod-only    # /voice and HUD, no audio
+sh scripts/install.sh --horizon-version v0.2.58 --no-service  # helper without the service
 sh scripts/install.sh --relay-only  # the voice host only
 ```
 
 Missing build tools are installed only after an explicit prompt. The installer never opens firewall ports.
+
+The installer checks that the launcher has a completed v0.2.58 client; it does not change the selected version. Set `HORIZON_LAUNCHER_HOME` if your launcher data is outside `${XDG_DATA_HOME:-$HOME/.local/share}/horizon-launcher`, and `HORIZON_HOME` if the instance uses a separate game folder.
 
 Paths:
 
@@ -108,8 +112,8 @@ The relay refuses public and wildcard bind addresses on purpose. Do not expose i
 
 ### Automatic per-server channels (Linux)
 
-The helper can follow the server you join, without commands, a replacement client,
-or a pinned Horizon build. Your administrator supplies a private `channels.conf`:
+The helper can follow the server you join, without commands or a
+replacement client. Your administrator supplies a private `channels.conf`:
 
 ```text
 # name   game-IP:port          voice-relay-IP:port       room-key
@@ -190,7 +194,7 @@ Or:
 curl -fsSL https://raw.githubusercontent.com/ESHAYAT102/horizon-voice-chat/main/scripts/uninstall.sh | sh
 ```
 
-It stops and removes the user service, the mod, the mod's storage folder, the `mod.horizon_voice` switch line, the helper, its wrapper and `helper.env` (which holds the room key). Worlds, options, other mods, resource packs and the stock Horizon installation are left untouched. Commands that were not installed by this project are never overwritten or deleted.
+It stops and removes the user service, the mod, the mod's storage folder, the enabled `mod.horizon_voice:true` entry, the helper, its wrapper and `helper.env` (which holds the room key). An explicit OFF entry is kept. Worlds, options, other mods, resource packs and the stock Horizon installation are left untouched. Commands that were not installed by this project are never overwritten or deleted.
 
 ## Privacy and limitations
 
