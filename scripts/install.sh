@@ -9,8 +9,11 @@ install_dir=${XDG_BIN_HOME:-$HOME/.local/bin}
 data_dir=${XDG_DATA_HOME:-$HOME/.local/share}/horizon-voice
 config_dir=${XDG_CONFIG_HOME:-$HOME/.config}/horizon-voice
 game_home=${HORIZON_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/horizon}
+launcher_home=${HORIZON_LAUNCHER_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/horizon-launcher}
 source_dir=${HORIZON_VOICE_SOURCE:-}
 mode=all
+game_version=
+supported_version=v0.2.58
 service=yes
 work=
 publish_temp=
@@ -19,7 +22,8 @@ mods_temp=
 has() { command -v "$1" >/dev/null 2>&1; }
 fail() { echo "error: $*" >&2; exit 1; }
 usage() {
-    echo 'usage: install.sh [--mod-only | --relay-only] [--no-service]'
+    echo 'usage: install.sh --horizon-version v0.2.58 [--mod-only | --no-service]'
+    echo '       install.sh --relay-only'
     echo
     echo '  (default)      install the .hmod, the helper and a user service'
     echo '  --mod-only     install only the .hmod (the game shows the HUD, no audio)'
@@ -32,6 +36,11 @@ while [ "$#" -gt 0 ]; do
         --mod-only) mode=mod;;
         --relay-only) mode=relay;;
         --no-service) service=no;;
+        --horizon-version)
+            [ "$#" -ge 2 ] || fail '--horizon-version needs a version.'
+            game_version=$2
+            shift
+            ;;
         -h|--help) usage; exit 0;;
         *) usage >&2; fail "unknown option: $1";;
     esac
@@ -46,6 +55,13 @@ for path in "$install_dir" "$data_dir" "$config_dir" "$game_home"; do
 done
 [ "$mode" = relay ] || [ -d "$game_home" ] \
     || fail "No Horizon game folder at $game_home. Start Horizon once, or set HORIZON_HOME."
+if [ "$mode" != relay ]; then
+    [ "$game_version" = "$supported_version" ] \
+        || fail "The legacy voice mod is verified only on Horizon $supported_version. Select it in the launcher and pass --horizon-version $supported_version. Current Horizon cannot load this .hmod."
+    version_dir=$launcher_home/versions/$supported_version
+    [ -f "$version_dir/.installed" ] && [ -f "$version_dir/horizon-client" ] && [ -x "$version_dir/horizon-client" ] \
+        || fail "No completed Horizon $supported_version client at $version_dir. Prepare it in the launcher first, or set HORIZON_LAUNCHER_HOME."
+fi
 
 cleanup() {
     [ -z "$publish_temp" ] || rm -f -- "$publish_temp"
@@ -157,31 +173,42 @@ if [ -f "$hmod.sha256" ] && has sha256sum; then
     actual=$(sha256sum "$hmod" | awk '{print $1}')
     [ "$expected" = "$actual" ] || fail 'The mod file does not match its checksum; download it again.'
 fi
+
+if [ "$mode" = all ]; then
+    if [ -e "$install_dir/horizon-voice-helper" ] && ! grep -q '^# horizon-voice-managed$' "$install_dir/horizon-voice-helper" 2>/dev/null; then
+        fail "$install_dir/horizon-voice-helper exists and was not installed by Horizon Voice Chat. Remove it or set XDG_BIN_HOME elsewhere."
+    fi
+    if [ -n "${HORIZON_VOICE_CHANNELS:-}" ] && [ ! -f "$config_dir/helper.env" ] && [ ! -f "$HORIZON_VOICE_CHANNELS" ]; then
+        fail 'Missing voice channels configuration.'
+    fi
+    echo 'Building the voice helper.'
+    (cd "$source_dir" && cargo build --locked --release --features client --bin horizon-voice-helper)
+fi
+
 mkdir -p "$game_home/horizon-mods"
 publish_file "$hmod" "$game_home/horizon-mods/horizon_voice.hmod" 644
 echo "Installed the mod in $game_home/horizon-mods/horizon_voice.hmod"
 
-# Turn it on, once, keeping every other mod's switch. The player can switch
-# it off again in Options > Mods.
+# Enable on first install. Keep an explicit existing choice on reinstall.
 mods_txt=$game_home/horizon-mods.txt
-mods_temp=$(mktemp "$mods_txt.tmp.XXXXXX")
-if [ -f "$mods_txt" ]; then
-    grep -v '^mod\.horizon_voice:' "$mods_txt" > "$mods_temp" || true
+if ! grep -q '^mod\.horizon_voice:' "$mods_txt" 2>/dev/null; then
+    mods_temp=$(mktemp "$mods_txt.tmp.XXXXXX")
+    if [ -f "$mods_txt" ]; then
+        awk '{ print }' "$mods_txt" > "$mods_temp"
+    fi
+    printf 'mod.horizon_voice:true\n' >> "$mods_temp"
+    mv -f -- "$mods_temp" "$mods_txt"
+    mods_temp=
+    echo "Enabled Horizon Voice Chat in $mods_txt"
 fi
-printf 'mod.horizon_voice:true\n' >> "$mods_temp"
-mv -f -- "$mods_temp" "$mods_txt"
-mods_temp=
-echo "Enabled Horizon Voice Chat in $mods_txt"
 
 if [ "$mode" = mod ]; then
     echo 'The mod is installed. /voice and the HUD work now; audio needs the helper:'
-    echo '  run the installer again without --mod-only'
+    echo "  run the installer again with --horizon-version $supported_version and without --mod-only"
     exit 0
 fi
 
 # --- the helper ------------------------------------------------------------
-echo 'Building the voice helper.'
-(cd "$source_dir" && cargo build --locked --release --features client --bin horizon-voice-helper)
 mkdir -p "$data_dir/bin" "$data_dir/licenses"
 publish_file "$source_dir/target/release/horizon-voice-helper" "$data_dir/bin/horizon-voice-helper" 755
 cp "$source_dir/LICENSE" "$data_dir/licenses/VOICE-LICENSE"
@@ -266,11 +293,11 @@ fi
 cat <<EOF
 
 Installed.
-  Mod      $game_home/horizon-mods/horizon_voice.hmod (enabled in Options > Mods)
+  Mod      $game_home/horizon-mods/horizon_voice.hmod (check Options > Mods)
   Helper   $install_dir/horizon-voice-helper
   Config   $env_file
 
-In game: /voice toggles the microphone, /voice status shows the room.
+With Horizon $supported_version selected: /voice toggles the microphone, /voice status shows the room.
 Hotkey:  bind a desktop key to "horizon-voice-helper toggle", for example in
          Hyprland: bind = , V, exec, horizon-voice-helper toggle
 
